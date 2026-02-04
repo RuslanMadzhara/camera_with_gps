@@ -1,4 +1,7 @@
-## 2.3.1 - 2025-11-13
+## 2.4.0 - 2026-02-04
+- **Update to version 2.4.0 - Adjust dependency constraints, update SDK requirements, 
+- and prepare for compatibility with Flutter 3.10.0 and Dart 2.19.
+# 2.3.1 - 2025-11-13
 - ** "Introduce platform-specific gallery picker for Android and Samsung devices,
 - improve GPS handling for picked images, 
 - and refactor photo processing code"
