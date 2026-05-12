@@ -80,12 +80,12 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
           setState(() {
             _deviceOri = ori;
           });
-          print('📱 iOS: Device orientation changed: $ori');
+          debugPrint('📱 iOS: Device orientation changed: $ori');
         }
       } else {
         // Android: оновлюємо орієнтацію БЕЗ setState (preview не адаптується)
         _deviceOri = ori;
-        print('📱 Android: Device orientation changed: $ori');
+        debugPrint('📱 Android: Device orientation changed: $ori');
       }
     });
   }

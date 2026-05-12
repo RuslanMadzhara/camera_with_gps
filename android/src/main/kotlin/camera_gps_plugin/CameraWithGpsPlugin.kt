@@ -38,7 +38,9 @@ class CameraWithGpsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
         binding.addActivityResultListener { requestCode, resultCode, data ->
-            if (requestCode == 999 && resultCode == Activity.RESULT_OK && data != null) {
+            if (requestCode != 999) return@addActivityResultListener false
+
+            if (resultCode == Activity.RESULT_OK && data != null) {
                 val uri: Uri? = data.data
                 if (uri != null) {
                     try {
@@ -53,12 +55,15 @@ class CameraWithGpsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                         pendingResult?.error("COPY_ERROR", "Failed to copy file: ${e.message}", null)
                     }
                 } else {
-                    pendingResult?.error("NO_FILE", "No file returned", null)
+                    pendingResult?.success(null)
                 }
-                true
             } else {
-                false
+                // RESULT_CANCELED or any other outcome — resolve with null so the Dart
+                // side does not hang awaiting invokeMethod.
+                pendingResult?.success(null)
             }
+            pendingResult = null
+            true
         }
     }
 

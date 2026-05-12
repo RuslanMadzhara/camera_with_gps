@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:image/image.dart' as img;
 
@@ -10,7 +11,7 @@ class PhotoProcessorAndroid {
     required DeviceOrientation orientation,
     required bool fourThree,
   }) async {
-    print(
+    debugPrint(
         '📸 PhotoProcessor: platform=${Platform.operatingSystem}, orientation=$orientation');
 
     final bytes = await shot.readAsBytes();
@@ -18,27 +19,27 @@ class PhotoProcessorAndroid {
     if (decoded == null) return shot.path;
 
     img.Image imgOut = decoded;
-    print('📸 original size = ${decoded.width}x${decoded.height}');
+    debugPrint('📸 original size = ${decoded.width}x${decoded.height}');
 
     switch (orientation) {
       case DeviceOrientation.landscapeLeft:
-        print('📸 rotating 270° (landscapeLeft)');
+        debugPrint('📸 rotating 270° (landscapeLeft)');
         imgOut = img.copyRotate(imgOut, angle: 270);
         break;
       case DeviceOrientation.landscapeRight:
-        print('📸 rotating 90° (landscapeRight)');
+        debugPrint('📸 rotating 90° (landscapeRight)');
         imgOut = img.copyRotate(imgOut, angle: 90);
         break;
       case DeviceOrientation.portraitDown:
-        print('📸 rotating 180° (portraitDown)');
+        debugPrint('📸 rotating 180° (portraitDown)');
         imgOut = img.copyRotate(imgOut, angle: 180);
         break;
       default:
-        print('📸 no rotation (portraitUp or unknown)');
+        debugPrint('📸 no rotation (portraitUp or unknown)');
         break;
     }
 
-    print('📸 after rotation size = ${imgOut.width}x${imgOut.height}');
+    debugPrint('📸 after rotation size = ${imgOut.width}x${imgOut.height}');
 
     final w = imgOut.width;
     final h = imgOut.height;
@@ -53,7 +54,7 @@ class PhotoProcessorAndroid {
         ? (isPortrait ? 3 / 4 : 4 / 3)
         : (isPortrait ? 9 / 16 : 16 / 9);
 
-    print('📸 isPortrait=$isPortrait, wantRatio=$wantRatio');
+    debugPrint('📸 isPortrait=$isPortrait, wantRatio=$wantRatio');
 
     final curRatio = w / h;
     const eps = 0.01;

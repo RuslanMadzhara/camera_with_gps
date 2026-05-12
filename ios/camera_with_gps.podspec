@@ -4,15 +4,18 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'camera_with_gps'
-  s.version          = '0.0.1'
-  s.summary          = 'A new Flutter plugin project.'
+  s.version          = '2.4.0'
+  s.summary          = 'A Flutter plugin for capturing photos with embedded GPS metadata.'
   s.description      = <<-DESC
-A new Flutter plugin project.
+A Flutter plugin that opens a full-screen camera UI and embeds the current GPS
+coordinates into the captured photo's EXIF metadata. Includes flash control,
+camera switching, aspect-ratio toggling, gallery picking, and specialized
+handling for Samsung Galaxy S series devices.
                        DESC
-  s.homepage         = 'http://example.com'
+  s.homepage         = 'https://github.com/RuslanMadzhara/camera_with_gps'
   s.license          = { :file => '../LICENSE' }
-  s.author           = { 'Your Company' => 'email@example.com' }
-  s.source           = { :path => '.' }
+  s.author           = { 'Ruslan Madzhara' => 'r.madzhara@adus.tech' }
+  s.source           = { :http => 'https://github.com/RuslanMadzhara/camera_with_gps' }
   s.source_files = 'Classes/**/*'
   s.dependency 'Flutter'
   s.platform = :ios, '12.0'
