@@ -13,6 +13,7 @@ class BottomBar extends StatelessWidget {
     required this.onGallery,
     required this.onSwitchCam,
     this.allowGallery = true,
+    this.above,
   });
 
   final DeviceOrientation orientation;
@@ -21,6 +22,10 @@ class BottomBar extends StatelessWidget {
   final VoidCallback onGallery;
   final VoidCallback onSwitchCam;
   final bool allowGallery;
+
+  /// Optional widget rendered just above the portrait controls panel,
+  /// inside the same SafeArea — guaranteed not to be covered by the panel.
+  final Widget? above;
 
   @override
   Widget build(BuildContext context) {
@@ -65,11 +70,21 @@ class BottomBar extends StatelessWidget {
         return Align(
           alignment: Alignment.bottomCenter,
           child: SafeArea(
-            child: Container(
-              height: 120,
-              color: Colors.black38,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: portrait,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (above != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: above!,
+                  ),
+                Container(
+                  height: 120,
+                  color: Colors.black38,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: portrait,
+                ),
+              ],
             ),
           ),
         );

@@ -14,6 +14,7 @@ import '../widgets/error_ui.dart';
 import '../widgets/gps_banner.dart';
 import '../widgets/preview_box.dart';
 import '../widgets/top_bar.dart';
+import '../widgets/zoom_presets.dart';
 
 class CameraPreviewPage extends StatefulWidget {
   const CameraPreviewPage({
@@ -47,6 +48,12 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
   bool _gpsOn = false;
   LocationPermission? _gpsPerm;
   Timer? _gpsT;
+
+  /* Zoom */
+  double _minZoom = 1.0;
+  double _maxZoom = 1.0;
+  double _curZoom = 1.0;
+  double _baseZoom = 1.0;
 
   /* Orientation */
   DeviceOrientation _deviceOri = DeviceOrientation.portraitUp;
@@ -186,6 +193,18 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
           _flash = false;
         }
       }
+
+      try {
+        _minZoom = await _ctl.getMinZoomLevel();
+        _maxZoom = await _ctl.getMaxZoomLevel();
+        _curZoom = 1.0.clamp(_minZoom, _maxZoom).toDouble();
+        await _ctl.setZoomLevel(_curZoom);
+      } catch (_) {
+        _minZoom = 1.0;
+        _maxZoom = 1.0;
+        _curZoom = 1.0;
+      }
+
       if (mounted) setState(() => _ready = true);
     } catch (e) {
       if (!mounted) return;
@@ -292,6 +311,30 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
 
   void _toggleRatio() => setState(() => _fourThree = !_fourThree);
 
+  /* ───────── zoom ───────── */
+  void _onScaleStart(ScaleStartDetails _) {
+    _baseZoom = _curZoom;
+  }
+
+  Future<void> _onScaleUpdate(ScaleUpdateDetails d) async {
+    if (!_ready || _maxZoom <= _minZoom) return;
+    final z = (_baseZoom * d.scale).clamp(_minZoom, _maxZoom);
+    if ((z - _curZoom).abs() < 0.01) return;
+    try {
+      await _ctl.setZoomLevel(z);
+      if (mounted) setState(() => _curZoom = z);
+    } catch (_) {}
+  }
+
+  Future<void> _setZoom(double z) async {
+    if (!_ready) return;
+    final clamped = z.clamp(_minZoom, _maxZoom).toDouble();
+    try {
+      await _ctl.setZoomLevel(clamped);
+      if (mounted) setState(() => _curZoom = clamped);
+    } catch (_) {}
+  }
+
   /* ───────── build ───────── */
   @override
   Widget build(BuildContext context) {
@@ -303,10 +346,15 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
           if (_err != null)
             ErrorUi(msg: _err!, retry: _initCam)
           else if (_ready)
-            PreviewBox(
-              controller: _ctl,
-              fourThree: _fourThree,
-              orientation: _curOri,
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onScaleStart: _onScaleStart,
+              onScaleUpdate: _onScaleUpdate,
+              child: PreviewBox(
+                controller: _ctl,
+                fourThree: _fourThree,
+                orientation: _curOri,
+              ),
             )
           else
             const Center(child: CircularProgressIndicator()),
@@ -333,6 +381,12 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
                 onGallery: () => unawaited(_pickGallery()),
                 onSwitchCam: () => unawaited(_switchCam()),
                 allowGallery: widget.allowGallery,
+                above: ZoomPresets(
+                  current: _curZoom,
+                  min: _minZoom,
+                  max: _maxZoom,
+                  onSelect: (z) => unawaited(_setZoom(z)),
+                ),
               ),
             ),
           ],
