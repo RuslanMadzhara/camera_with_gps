@@ -1,3 +1,8 @@
+## 2.5.1 - 2026-05-18
+
+- **Dependencies**
+  - Removed unused `permission_handler` and `exif` dependencies from `pubspec.yaml`. Consumer apps are no longer constrained to specific versions of these packages.
+
 ## 2.5.0 - 2026-05-12
 
 - **Zoom support**
