@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'camera_with_gps'
-  s.version          = '2.4.0'
+  s.version          = '2.5.0'
   s.summary          = 'A Flutter plugin for capturing photos with embedded GPS metadata.'
   s.description      = <<-DESC
 A Flutter plugin that opens a full-screen camera UI and embeds the current GPS

@@ -19,7 +19,6 @@ class RotIcon extends StatelessWidget {
   final VoidCallback? onPressed;
   final double size;
 
-  /// Анімація повороту (можна вимкнути)
   final bool animate;
   final Duration duration;
   final Curve curve;
@@ -29,14 +28,13 @@ class RotIcon extends StatelessWidget {
   int _quarterTurns(DeviceOrientation o) {
     switch (o) {
       case DeviceOrientation.landscapeLeft:
-        return 1; // 90°
+        return 1;
       case DeviceOrientation.portraitDown:
-        return 2; // 180°
+        return 2;
       case DeviceOrientation.landscapeRight:
-        return 3; // 270°
+        return 3;
       case DeviceOrientation.portraitUp:
-      default:
-        return 0; // 0°
+        return 0;
     }
   }
 
@@ -53,7 +51,6 @@ class RotIcon extends StatelessWidget {
       return RotatedBox(quarterTurns: q, child: btn);
     }
 
-    // 1 turn = 360°. quarterTurns/4 дає 0, 0.25, 0.5, 0.75
     return AnimatedRotation(
       turns: q / 4,
       duration: duration,

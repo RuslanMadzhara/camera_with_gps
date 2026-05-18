@@ -28,34 +28,30 @@ class PreviewBoxIOS extends StatelessWidget {
         final isPortrait = orientation == DeviceOrientation.portraitUp ||
             orientation == DeviceOrientation.portraitDown;
 
-        // ===== PORTRAIT: заповнюємо не 100%, а ~80% висоти =====
         if (isPortrait) {
           final boxW = maxW;
-          final boxH = maxH * 0.8; // 80% висоти (по 10% зверху/знизу)
+          final boxH = maxH * 0.8;
 
-          // Рахуємо розмір превʼю з тим самим aspectRatio під BoxFit.cover
           final heightFromWidth = boxW / aspect;
           double childW;
           double childH;
 
           if (heightFromWidth >= boxH) {
-            // Тягнемо по ширині
             childW = boxW;
             childH = heightFromWidth;
           } else {
-            // Тягнемо по висоті
             childH = boxH;
             childW = boxH * aspect;
           }
 
           return SizedBox(
             width: maxW,
-            height: maxH, // повний простір, щоб можна було центрувати
+            height: maxH,
             child: Center(
               child: ClipRect(
                 child: SizedBox(
                   width: boxW,
-                  height: boxH, // 80% висоти всередині
+                  height: boxH,
                   child: Center(
                     child: SizedBox(
                       width: childW,
@@ -69,7 +65,6 @@ class PreviewBoxIOS extends StatelessWidget {
           );
         }
 
-        // ===== LANDSCAPE: повертаємо превʼю на 90° =====
         final quarterTurns =
             orientation == DeviceOrientation.landscapeLeft ? 1 : 3;
 

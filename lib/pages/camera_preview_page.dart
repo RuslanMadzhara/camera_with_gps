@@ -32,39 +32,33 @@ class CameraPreviewPage extends StatefulWidget {
 
 class _CameraPreviewPageState extends State<CameraPreviewPage>
     with WidgetsBindingObserver {
-  /* camera */
   late CameraController _ctl;
   int _camIdx = 0;
   bool _ready = false;
   bool _busy = false;
   bool _flash = false;
 
-  /* UI */
-  static const DeviceOrientation _fixedOri =
-      DeviceOrientation.portraitUp; // 🔒 UI тільки портрет
+  static const DeviceOrientation _fixedOri = DeviceOrientation.portraitUp;
   bool _fourThree = false;
 
-  /* GPS */
   bool _gpsOn = false;
   LocationPermission? _gpsPerm;
   Timer? _gpsT;
+  Position? _warmPos;
+  StreamSubscription<Position>? _posSub;
 
-  /* Zoom */
   double _minZoom = 1.0;
   double _maxZoom = 1.0;
   double _curZoom = 1.0;
   double _baseZoom = 1.0;
 
-  /* Orientation */
   DeviceOrientation _deviceOri = DeviceOrientation.portraitUp;
   StreamSubscription<DeviceOrientation>? _oriSub;
 
   String? _err;
 
-  /// Поточна орієнтація з сенсорів пристрою (для обох платформ)
   DeviceOrientation get _curOri => _deviceOri;
 
-  /* ───────── lifecycle ───────── */
   @override
   void initState() {
     super.initState();
@@ -76,23 +70,17 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
     _checkGps();
     _initCam();
     _gpsT = Timer.periodic(const Duration(seconds: 3), (_) => _checkGps());
+    unawaited(_startGpsWarmup());
 
-    // Використовуємо OrientationService для обох платформ
     final oriService = OrientationService();
     oriService.start();
     _oriSub = oriService.stream.listen((ori) {
+      // iOS preview rotates with the device, Android preview stays portrait —
+      // so only iOS needs setState to trigger a rebuild.
       if (Platform.isIOS) {
-        // iOS: оновлюємо орієнтацію З setState, щоб preview адаптувався
-        if (mounted) {
-          setState(() {
-            _deviceOri = ori;
-          });
-          debugPrint('📱 iOS: Device orientation changed: $ori');
-        }
+        if (mounted) setState(() => _deviceOri = ori);
       } else {
-        // Android: оновлюємо орієнтацію БЕЗ setState (preview не адаптується)
         _deviceOri = ori;
-        debugPrint('📱 Android: Device orientation changed: $ori');
       }
     });
   }
@@ -123,6 +111,7 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
     WidgetsBinding.instance.removeObserver(this);
     _gpsT?.cancel();
     _oriSub?.cancel();
+    _posSub?.cancel();
     try {
       _ctl.dispose();
     } catch (_) {}
@@ -135,7 +124,32 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
     super.dispose();
   }
 
-  /* ───────── GPS helpers ───────── */
+  /// Pre-fetch a position so the shutter doesn't block on a fresh GPS fix.
+  Future<void> _startGpsWarmup() async {
+    try {
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null) _warmPos = last;
+    } catch (_) {}
+
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final perm = await Geolocator.checkPermission();
+      if (perm != LocationPermission.always &&
+          perm != LocationPermission.whileInUse) {
+        return;
+      }
+      _posSub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 5,
+        ),
+      ).listen(
+        (p) => _warmPos = p,
+        onError: (_) {},
+      );
+    } catch (_) {}
+  }
+
   Future<void> _checkGps() async {
     final enabled = await Geolocator.isLocationServiceEnabled();
     final perm = await Geolocator.checkPermission();
@@ -160,7 +174,6 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
     return null;
   }
 
-  /* ───────── camera helpers ───────── */
   void _pickBackCam() {
     final idx = widget.cameras.indexWhere(
       (c) => c.lensDirection == CameraLensDirection.back,
@@ -215,7 +228,6 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
     }
   }
 
-  /* ───────── actions ───────── */
   Future<void> _shoot() async {
     if (_busy || !_ready) return;
     setState(() => _busy = true);
@@ -230,12 +242,14 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
 
       await _handleGps(path);
 
-      try {
+      // Pop before disposing — controller dispose takes hundreds of ms and
+      // would otherwise add to perceived shutter latency. The widget's
+      // own dispose() will still call _ctl.dispose() defensively.
+      if (mounted) {
         setState(() => _ready = false);
-        await _ctl.dispose();
-      } catch (_) {}
-
-      if (mounted) Navigator.pop(context, path);
+        Navigator.pop(context, path);
+      }
+      unawaited(_ctl.dispose().catchError((_) {}));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -249,18 +263,35 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
   Future<void> _handleGps(String path) async {
     if (!_gpsOn) {
       await CameraWithGps.removeGps(path: path);
-    } else if (_canGps) {
+      return;
+    }
+    if (!_canGps) return;
+
+    // Without this fallback chain a shutter press can hang for tens of seconds
+    // in airplane mode / on a cold GPS fix. Try the warmed cache first, then
+    // last-known, then a bounded getCurrentPosition.
+    Position? pos = _warmPos;
+    if (pos == null) {
       try {
-        final p = await Geolocator.getCurrentPosition();
-        if (p.latitude != 0.0 || p.longitude != 0.0) {
-          await CameraWithGps.addGps(
-              path: path, latitude: p.latitude, longitude: p.longitude);
-        } else {
-          await CameraWithGps.removeGps(path: path);
-        }
-      } catch (_) {
-        await CameraWithGps.removeGps(path: path);
-      }
+        pos = await Geolocator.getLastKnownPosition();
+      } catch (_) {}
+    }
+    if (pos == null) {
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 2),
+          ),
+        );
+      } catch (_) {}
+    }
+
+    if (pos != null && (pos.latitude != 0.0 || pos.longitude != 0.0)) {
+      await CameraWithGps.addGps(
+          path: path, latitude: pos.latitude, longitude: pos.longitude);
+    } else {
+      await CameraWithGps.removeGps(path: path);
     }
   }
 
@@ -311,7 +342,6 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
 
   void _toggleRatio() => setState(() => _fourThree = !_fourThree);
 
-  /* ───────── zoom ───────── */
   void _onScaleStart(ScaleStartDetails _) {
     _baseZoom = _curZoom;
   }
@@ -335,7 +365,6 @@ class _CameraPreviewPageState extends State<CameraPreviewPage>
     } catch (_) {}
   }
 
-  /* ───────── build ───────── */
   @override
   Widget build(BuildContext context) {
     final gps = _gpsMsg();

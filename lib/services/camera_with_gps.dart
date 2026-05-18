@@ -19,20 +19,18 @@ class CameraWithGps {
     bool allowGallery = true,
   }) async {
     try {
-      // Location: do not block the camera if permission is denied,
-      // the preview page can show a warning if needed.
+      // Do not block the camera if location permission is denied — the preview
+      // page surfaces a warning instead.
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         await Geolocator.requestPermission();
       }
 
-      // Cameras
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
         throw Exception('No cameras available on this device.');
       }
 
-      // Controller lifecycle is handled by CameraPreviewPage.
       final resultPath = await Navigator.of(context).push<String>(
         MaterialPageRoute(
           builder: (_) => CameraPreviewPage(
@@ -54,21 +52,19 @@ class CameraWithGps {
     }
   }
 
-  /// Convenience helper:
-  /// Open the camera **without** gallery access (photo-only flow).
+  /// Open the camera without gallery access (photo-only flow).
   static Future<String?> openCameraPhotoOnly(BuildContext context) {
     return openCamera(context, allowGallery: false);
   }
 
-  /// Smart gallery picker:
-  ///  - Samsung (Android) → файловий менеджер (SAF / ACTION_OPEN_DOCUMENT)
-  ///  - інші → стандартна галерея (ImagePicker)
+  /// Pick an image from the gallery. Samsung devices route through SAF /
+  /// ACTION_OPEN_DOCUMENT because their stock gallery strips EXIF; other
+  /// platforms use ImagePicker directly.
   static Future<String?> pickFromGallery() async {
     try {
       if (Platform.isAndroid) {
         final info = await DeviceInfoPlugin().androidInfo;
 
-        // 🔧 ТУТ БУЛИ warning-и: прибрав ?? ''
         final brand = info.brand.toLowerCase();
         final manufacturer = info.manufacturer.toLowerCase();
         final model = info.model.toLowerCase();
@@ -80,7 +76,6 @@ class CameraWithGps {
         String? path;
 
         if (isSamsung) {
-          // 🔹 Samsung → відкриваємо файловий менеджер / документ-пікер
           try {
             path = await _channel.invokeMethod<String>('openDocumentImage');
           } on PlatformException catch (e) {
@@ -89,7 +84,6 @@ class CameraWithGps {
           }
         }
 
-        // Якщо не Samsung або SAF не спрацював → стандартна галерея
         if (path == null || path.isEmpty) {
           final picker = ImagePicker();
           final picked = await picker.pickImage(source: ImageSource.gallery);
@@ -98,7 +92,6 @@ class CameraWithGps {
 
         if (path == null) return null;
 
-        // Перевіряємо GPS через native checkGps; якщо FAKE → чистимо
         try {
           final status =
               await _channel.invokeMethod<String>('checkGps', {'path': path});
@@ -111,7 +104,6 @@ class CameraWithGps {
 
         return path;
       } else {
-        // iOS / інші платформи — просто галерея
         final picker = ImagePicker();
         final picked = await picker.pickImage(source: ImageSource.gallery);
         return picked?.path;

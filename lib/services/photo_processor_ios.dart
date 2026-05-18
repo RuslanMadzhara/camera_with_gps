@@ -19,7 +19,6 @@ class PhotoProcessorIOS {
     img.Image imgOut = decoded;
     debugPrint('📸 iOS: original size = ${decoded.width}x${decoded.height}');
 
-    // iOS rotation logic
     switch (orientation) {
       case DeviceOrientation.landscapeLeft:
         debugPrint('📸 iOS: rotating 90° (landscapeLeft)');
@@ -40,22 +39,17 @@ class PhotoProcessorIOS {
 
     debugPrint('📸 iOS: after rotation size = ${imgOut.width}x${imgOut.height}');
 
-    // iOS: додаткова корекція для landscape
+    // Landscape orientations need an extra rotation: iOS reports orientation
+    // before the camera sensor rotation is applied, so we have to flip back.
     if (orientation == DeviceOrientation.landscapeLeft) {
-      // Ліва сторона: потрібен додатковий поворот на 270° (або -90°)
-      debugPrint('📸 iOS: applying additional 270° correction for landscapeLeft');
       imgOut = img.copyRotate(imgOut, angle: 270);
       debugPrint('📸 iOS: after correction size = ${imgOut.width}x${imgOut.height}');
     } else if (orientation == DeviceOrientation.landscapeRight) {
-      // Права сторона: потрібен додатковий поворот на 90°
-      debugPrint('📸 iOS: applying additional 90° correction for landscapeRight');
       imgOut = img.copyRotate(imgOut, angle: 90);
       debugPrint('📸 iOS: after correction size = ${imgOut.width}x${imgOut.height}');
     }
 
-    // === cropping ===
     final w = imgOut.width, h = imgOut.height;
-    // iOS: визначаємо орієнтацію за фактичними розмірами (після повороту)
     final isPortrait = h > w;
     final wantRatio = fourThree
         ? (isPortrait ? 3 / 4 : 4 / 3)

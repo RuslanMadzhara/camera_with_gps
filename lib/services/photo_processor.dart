@@ -5,7 +5,6 @@ import 'package:flutter/services.dart' show DeviceOrientation;
 import 'photo_processor_android.dart';
 import 'photo_processor_ios.dart';
 
-/// Platform-agnostic PhotoProcessor that delegates to platform-specific implementations
 class PhotoProcessor {
   static Future<String> process({
     required XFile shot,

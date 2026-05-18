@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'preview_box_android.dart';
 import 'preview_box_ios.dart';
 
-/// Platform-agnostic PreviewBox that delegates to platform-specific implementations
 class PreviewBox extends StatelessWidget {
   const PreviewBox({
     super.key,

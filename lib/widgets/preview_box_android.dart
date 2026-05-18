@@ -1,7 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
-/// Android PreviewBox - завжди показує портретний preview (UI заблокований в portrait)
 class PreviewBoxAndroid extends StatelessWidget {
   const PreviewBoxAndroid({
     super.key,
@@ -19,7 +18,6 @@ class PreviewBoxAndroid extends StatelessWidget {
     final rawW = sensor.height;
     final rawH = sensor.width;
 
-    // Android: завжди portrait layout
     final screenW = MediaQuery.of(context).size.width;
     final previewH = screenW * wantRatio;
 

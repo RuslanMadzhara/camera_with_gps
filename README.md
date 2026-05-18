@@ -1,37 +1,56 @@
-# Camera with GPS
-
-A Flutter plugin for capturing photos with embedded GPS metadata. This package provides a simple way to take photos and automatically embed the current GPS coordinates into the image's EXIF data.
+# camera_with_gps
 
 [![pub package](https://img.shields.io/pub/v/camera_with_gps.svg)](https://pub.dev/packages/camera_with_gps)
+[![pub points](https://img.shields.io/pub/points/camera_with_gps)](https://pub.dev/packages/camera_with_gps/score)
+[![likes](https://img.shields.io/pub/likes/camera_with_gps)](https://pub.dev/packages/camera_with_gps/score)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A Flutter plugin that opens a full-screen camera UI and embeds the device's
+current GPS coordinates into the captured photo's EXIF metadata. Includes
+pinch-to-zoom, flash, aspect-ratio toggle, and a smart gallery picker.
+
+---
 
 ## Features
 
-- 📸 **Take photos with a customizable camera interface**
-- 🌍 **Automatically embed GPS coordinates into photo metadata**
-- 🔄 **Platform-optimized orientation handling**
-  - iOS: Adaptive preview that rotates with device orientation
-  - Android: Portrait-locked UI with landscape photo support
-- 🔦 **Flash control** with torch mode
-- 📱 **Camera switching** (front/back)
-- 📐 **Aspect ratio toggling** (16:9 or 4:3)
-- 🖼️ **Gallery image picking** with optional toggle
-  - Enable/disable gallery button in camera UI
-  - `openCamera(context, allowGallery: true/false)`
-  - `openCameraPhotoOnly(context)` - camera-only mode
-- ⚠️ **GPS status warnings** (disabled, permission denied, etc.)
-- 🔍 **Smart GPS metadata handling**
-  - Automatic removal of fake/invalid GPS data
-  - Optimized for Samsung Galaxy S series phones
-  - Manual GPS addition/removal methods
-- 📱 **Full Android and iOS support**
-- 🎯 **Accurate orientation detection** via device sensors
-- 🖼️ **Proper photo rotation** for all device orientations
+- 📸 **Full-screen camera UI** with shutter, flash, and camera switching.
+- 🌍 **GPS coordinates** written straight into the photo's EXIF tags (`GPSLatitude`,
+  `GPSLongitude`, `GPSLatitudeRef`, `GPSLongitudeRef`).
+- 🔍 **Pinch-to-zoom** + preset buttons (`0.5x` / `1x` / `2x`), automatically
+  filtered to what the active camera actually supports.
+- 🔦 **Flash / torch** control.
+- 🔁 **Front / back** camera switching.
+- 📐 **16:9 ↔ 4:3** aspect-ratio toggle.
+- 🖼️ **Gallery picker** (optional toggle) — uses Android SAF on Samsung devices
+  and the standard image picker elsewhere.
+- ⚠️ **GPS status banner** when location services are disabled or permission is
+  denied — the camera keeps working, GPS is just skipped.
+- 🧹 **Fake-GPS scrubbing** — `0,0` coordinates and Samsung's `1970-01-01`
+  placeholder are detected and removed.
+- 📱 **Orientation-aware photo rotation** via on-device sensors, with platform-
+  specific cropping logic.
+- ⚡ **Low shutter latency** — location is pre-warmed in the background and
+  bounded with a 2 s timeout so airplane-mode / cold-start GPS no longer blocks
+  capture.
 
-## Requirements
+## Installation
+
+Add the dependency:
+
+```yaml
+dependencies:
+  camera_with_gps: ^2.5.0
+```
+
+Then:
+
+```bash
+flutter pub get
+```
 
 ### Android
 
-Add the following permissions to your `AndroidManifest.xml` file:
+Minimum SDK: **21**. Add to `android/app/src/main/AndroidManifest.xml`:
 
 ```xml
 <uses-permission android:name="android.permission.CAMERA" />
@@ -41,331 +60,167 @@ Add the following permissions to your `AndroidManifest.xml` file:
 
 ### iOS
 
-Add the following keys to your `Info.plist` file:
+Minimum deployment target: **12.0**. Add to `ios/Runner/Info.plist`:
 
 ```xml
 <key>NSCameraUsageDescription</key>
-<string>This app needs camera access to take photos with GPS metadata</string>
+<string>This app needs camera access to take photos with GPS metadata.</string>
 <key>NSLocationWhenInUseUsageDescription</key>
-<string>This app needs location access to add GPS metadata to photos</string>
+<string>This app needs location access to add GPS metadata to photos.</string>
 ```
 
-## Installation
-
-Add the following to your `pubspec.yaml` file:
-
-```yaml
-dependencies:
-  camera_with_gps: ^2.3.0
-```
-
-Then run:
-
-```bash
-flutter pub get
-```
-
-## Usage
-
-### Basic Usage
+## Quick start
 
 ```dart
 import 'package:camera_with_gps/camera_with_gps.dart';
 import 'package:flutter/material.dart';
 
-// Open camera with gallery access (default)
-Future<void> takePhotoWithGallery(BuildContext context) async {
-  final String? imagePath = await CameraWithGps.openCamera(
-    context,
-    allowGallery: true, // Show gallery button (default)
-  );
+class CapturePage extends StatelessWidget {
+  const CapturePage({super.key});
 
-  if (imagePath != null) {
-    print('Image saved at: $imagePath');
-  }
-}
-
-// Open camera without gallery access (photo-only mode)
-Future<void> takePhotoOnly(BuildContext context) async {
-  final String? imagePath = await CameraWithGps.openCameraPhotoOnly(context);
-
-  if (imagePath != null) {
-    print('Photo captured at: $imagePath');
-  }
-}
-
-// Pick an image from gallery
-Future<void> pickImageFromGallery() async {
-  final String? imagePath = await CameraWithGps.pickFromGallery();
-
-  if (imagePath != null) {
-    print('Image selected from gallery: $imagePath');
-  }
-}
-
-// Manually add GPS data to an existing image
-Future<void> addGPSToImage(String imagePath, double latitude, double longitude) async {
-  final bool success = await CameraWithGps.addGps(
-    path: imagePath,
-    latitude: latitude,
-    longitude: longitude,
-  );
-
-  if (success) {
-    print('GPS data added successfully');
-  } else {
-    print('Failed to add GPS data');
-  }
-}
-
-// Remove GPS data from an image
-Future<void> removeGPSFromImage(String imagePath) async {
-  final bool success = await CameraWithGps.removeGps(path: imagePath);
-
-  if (success) {
-    print('GPS data removed successfully');
-  } else {
-    print('Failed to remove GPS data');
-  }
-}
-```
-
-### Complete Example
-
-See the [example](https://github.com/RuslanMadzhara/camera_with_gps/tree/main/example) directory for a complete sample application.
-
-```dart
-import 'dart:io';
-import 'dart:typed_data';
-import 'package:flutter/material.dart';
-import 'package:camera_with_gps/camera_with_gps.dart';
-import 'package:exif/exif.dart';
-
-class CameraExample extends StatefulWidget {
-  const CameraExample({Key? key}) : super(key: key);
-
-  @override
-  State<CameraExample> createState() => _CameraExampleState();
-}
-
-class _CameraExampleState extends State<CameraExample> {
-  Uint8List? _imageData;
-  Map<String, String> _gpsData = {};
-
-  Future<void> _capturePhoto() async {
+  Future<void> _shoot(BuildContext context) async {
     final path = await CameraWithGps.openCamera(context);
-    if (path == null) return;
-
-    final bytes = await File(path).readAsBytes();
-    final tags = await readExifFromBytes(bytes);
-
-    // Extract GPS data
-    final gpsData = <String, String>{};
-    if (tags != null) {
-      for (final entry in tags.entries) {
-        if (entry.key != null && entry.key!.startsWith('GPS')) {
-          gpsData[entry.key!] = entry.value.printable;
-        }
-      }
+    if (path != null) {
+      // ...use the JPEG file at `path`.
     }
-
-    setState(() {
-      _imageData = bytes;
-      _gpsData = gpsData;
-    });
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Camera with GPS Example')),
-      body: Center(
-        child: _imageData != null
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.memory(_imageData!, height: 300),
-                  const SizedBox(height: 20),
-                  Text('GPS Data:'),
-                  ..._gpsData.entries.map((e) => Text('${e.key}: ${e.value}')),
-                ],
-              )
-            : const Text('No image captured yet.'),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _capturePhoto,
-        child: const Icon(Icons.camera_alt),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+        floatingActionButton: FloatingActionButton(
+          onPressed: () => _shoot(context),
+          child: const Icon(Icons.camera_alt),
+        ),
+      );
 }
 ```
 
-## API Reference
+A complete sample lives under [`example/`](example/).
 
-### CameraWithGps.openCamera
+## API
 
-**Signature:**
 ```dart
-static Future<String?> openCamera(
-  BuildContext context, {
-  bool allowGallery = true,
-})
-```
+// Open the full-screen camera. `allowGallery` toggles the gallery button.
+static Future<String?> openCamera(BuildContext context, {bool allowGallery = true});
 
-Opens a full-screen camera interface for taking photos with optional gallery access.
+// Shortcut: open the camera without the gallery button.
+static Future<String?> openCameraPhotoOnly(BuildContext context);
 
-**Parameters:**
-- `context`: The BuildContext used for navigation
-- `allowGallery`: Whether to show the gallery button in the camera UI (default: `true`)
+// Pick an existing image (Samsung → SAF, others → standard gallery).
+static Future<String?> pickFromGallery();
 
-**Returns:**
-- A `Future<String?>` that resolves to the path of the captured/selected image, or `null` if cancelled
-
-**Features:**
-- Automatically embeds GPS coordinates if location permission is granted
-- Displays GPS status warnings when disabled or permission denied
-- Supports flash control, camera switching, and aspect ratio toggling
-- Optional gallery button for selecting existing photos
-
-### CameraWithGps.openCameraPhotoOnly
-
-**Signature:**
-```dart
-static Future<String?> openCameraPhotoOnly(BuildContext context)
-```
-
-Convenience method to open the camera **without** gallery access (photo-only flow).
-
-**Parameters:**
-- `context`: The BuildContext used for navigation
-
-**Returns:**
-- A `Future<String?>` that resolves to the path of the captured image, or `null` if cancelled
-
-### CameraWithGps.pickFromGallery
-
-**Signature:**
-```dart
-static Future<String?> pickFromGallery()
-```
-
-Opens the device's gallery to select an existing image.
-
-**Returns:**
-- A `Future<String?>` that resolves to the path of the selected image, or `null` if no image was selected
-
-### CameraWithGps.addGps
-
-**Signature:**
-```dart
+// Write GPS coordinates into the EXIF metadata of an existing JPEG.
 static Future<bool> addGps({
   required String path,
   required double latitude,
   required double longitude,
-})
+});
+
+// Strip GPS metadata from a JPEG.
+static Future<bool> removeGps({required String path});
 ```
 
-Adds GPS coordinates to an existing image file's EXIF metadata.
+All `Future<String?>` results are JPEG file paths (or `null` on cancel).
 
-**Parameters:**
-- `path`: The file path of the image
-- `latitude`: The latitude coordinate to embed
-- `longitude`: The longitude coordinate to embed
+## Behavior
 
-**Returns:**
-- A `Future<bool>` that resolves to `true` if successful, `false` otherwise
+**GPS attachment.** When the shutter is pressed, the plugin tries — in order —
+(1) the pre-warmed position kept fresh by a background stream, (2) the OS's
+last-known position, (3) a `getCurrentPosition` call with a 2 s timeout. If
+none yield a valid fix, any existing GPS tags on the captured file are scrubbed
+so the photo never ships with stale or fake coordinates.
 
-**Note:** Automatically removes any existing fake or invalid GPS data before adding new coordinates.
+**Zoom range.** Calls `getMinZoomLevel()` / `getMaxZoomLevel()` on init and on
+camera switch. Preset buttons (`0.5x`, `1x`, `2x`) appear only when they fall
+inside that range. On iOS the wide-angle lens reports `min == 1.0`, so the
+`0.5x` button shows only when the active camera is a different lens. On Android
+CameraX handles automatic lens switching internally on multi-lens flagships
+(Pixel 6+, Galaxy S21+), so `setZoomLevel(0.6)` may transparently engage the
+ultra-wide camera.
 
-### CameraWithGps.removeGps
+**Orientation.** The UI is locked to portrait. Photo rotation is computed from
+sensor orientation (`OrientationService`) and applied per-platform
+(`PhotoProcessorAndroid` / `PhotoProcessorIOS`).
 
-**Signature:**
+**Samsung handling.** Galleries on Samsung devices sometimes drop EXIF GPS or
+inject placeholder values. The plugin:
+
+- routes the gallery picker through `ACTION_OPEN_DOCUMENT` (SAF) on Samsung,
+  which preserves metadata that the standard `ImagePicker` strips;
+- detects `0, 0` coordinates and the `1970-01-01` date stamp as fake-GPS markers
+  and removes them before returning the path.
+
+## Reading the embedded EXIF
+
 ```dart
-static Future<bool> removeGps({required String path})
+import 'dart:io';
+import 'package:exif/exif.dart';
+
+final bytes = await File(path).readAsBytes();
+final tags = await readExifFromBytes(bytes);
+
+final gps = {
+  for (final e in tags.entries)
+    if (e.key.startsWith('GPS')) e.key: e.value.printable,
+};
 ```
 
-Removes GPS coordinates from an image file's EXIF metadata.
-
-**Parameters:**
-- `path`: The file path of the image
-
-**Returns:**
-- A `Future<bool>` that resolves to `true` if successful, `false` otherwise
-
-**Use case:** Useful when fake coordinates are detected or privacy concerns require GPS data removal.
-
-## Features and Limitations
-
-- The camera interface supports both portrait and landscape orientations.
-- GPS data is only added if location services are enabled and permission is granted.
-- Warning messages are displayed when GPS is disabled or permission is denied.
-- The camera can still be used even if GPS is disabled or permission is denied.
-- Images selected from the gallery do not automatically have GPS data added.
-
-## Architecture
-
-The plugin is designed with a modular architecture for better maintainability and testability:
+## Project layout
 
 ```
 lib/
-├── main.dart                    ← usual MyApp / routes
+├── camera_with_gps.dart            ← public library entry (barrel)
 │
 ├── pages/
-│   └── camera_preview_page.dart ← stateful shell, holds controller & app-level state
+│   └── camera_preview_page.dart    ← stateful camera shell
 │
 ├── services/
-│   └── orientation_service.dart ← singleton sensor stream
-│
-├── utils/
-│   └── photo_processor.dart     ← pure image/EXIF logic
+│   ├── camera_with_gps.dart        ← static API class
+│   ├── orientation_service.dart    ← sensor-driven orientation stream
+│   ├── photo_processor.dart        ← platform facade
+│   ├── photo_processor_android.dart
+│   └── photo_processor_ios.dart
 │
 └── widgets/
-    ├── rot_icon.dart            ← orientation-aware icon
-    ├── gps_banner.dart          ← GPS status warning
-    ├── top_bar.dart             ← camera controls (flash, ratio)
-    ├── bottom_bar.dart          ← camera controls (shutter, gallery, switch)
-    ├── preview_box.dart         ← camera preview with aspect ratio handling
-    ├── shutter_button.dart      ← camera shutter button with loading state
-    └── error_ui.dart            ← error display with retry option
+    ├── bottom_bar.dart             ← shutter row + zoom presets slot
+    ├── top_bar.dart                ← close / flash / ratio
+    ├── preview_box.dart            ← platform facade for live preview
+    ├── preview_box_android.dart
+    ├── preview_box_ios.dart
+    ├── zoom_presets.dart           ← 0.5x / 1x / 2x pill
+    ├── shutter_button.dart
+    ├── rot_icon.dart               ← orientation-aware icon
+    ├── gps_banner.dart
+    └── error_ui.dart
 ```
 
-This modular structure allows for:
-- Easier testing of individual components
-- Clear separation of concerns
-- Better code organization
-- Improved maintainability
+## Limitations
 
-## Samsung Galaxy S Series Compatibility
-
-### Enhanced GPS Metadata Storage for Samsung Galaxy S Series Phones
-
-This plugin provides **specialized support for Samsung Galaxy S series smartphones** (including Samsung Galaxy S10, S20, S21, S22, S23, and S24 models) with optimized GPS metadata handling. Key benefits include:
-
-- **Reliable GPS data storage** specifically tested and optimized for Samsung Galaxy S series devices
-- **Accurate location tagging** that preserves precise GPS coordinates in Samsung's gallery app
-- **Compatible with Samsung's photo management system** ensuring GPS data remains intact when viewing or sharing photos
-- **Optimized for Samsung OneUI** and its camera integration
-- **Enhanced metadata preservation** when transferring photos from Samsung Galaxy S series phones to other devices or cloud storage
-
-Our plugin addresses common issues with GPS metadata loss that can occur with standard camera implementations on Samsung devices. If you're developing applications for Samsung Galaxy S series users who need reliable location tagging in their photos, this plugin offers the specialized support required.
-
-For Samsung Galaxy S series users: This plugin ensures your photos maintain their GPS location data throughout the entire photo lifecycle - from capture to sharing.
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+- The plugin uses the wide-angle back camera by default. On iPhones with
+  multiple physical lenses, switching to ultra-wide or telephoto requires
+  recreating the `CameraController` with a different `CameraDescription`
+  returned by `availableCameras()` — not implemented out of the box.
+- Pure digital zoom only — no built-in support for AVFoundation's
+  `builtInTripleCamera` smooth lens transitions.
+- Gallery-picked images are returned as-is; the plugin does not try to add GPS
+  data to them. It will only strip fake/placeholder GPS detected via
+  `checkGps`.
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Issues and pull requests are welcome at
+<https://github.com/RuslanMadzhara/camera_with_gps>.
 
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+1. Fork the repository.
+2. Create a feature branch: `git checkout -b feature/your-feature`.
+3. Commit: `git commit -m 'Add some feature'`.
+4. Push: `git push origin feature/your-feature`.
+5. Open a Pull Request.
 
-## Contact
+## License
 
-Developer: [Ruslan Madzhara](https://www.linkedin.com/in/ruslan-madzhara-118714236/)
+MIT — see [LICENSE](LICENSE).
+
+## Author
+
+Ruslan Madzhara · [LinkedIn](https://www.linkedin.com/in/ruslan-madzhara-118714236/)
