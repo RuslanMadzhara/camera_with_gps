@@ -1,3 +1,15 @@
+## 2.5.2 - 2026-05-18
+
+- **Dependencies — widened version constraints**
+  - All runtime dependencies now use open ranges spanning multiple major versions so consumer apps are not forced to downgrade. Specifically:
+    - `camera: ">=0.11.1 <0.13.0"`
+    - `geolocator: ">=13.0.4 <16.0.0"`
+    - `image: ">=4.5.4 <6.0.0"`
+    - `plugin_platform_interface: ">=2.1.8 <3.0.0"`
+    - `image_picker: ">=1.1.2 <3.0.0"`
+    - `device_info_plus: ">=11.5.0 <14.0.0"`
+    - `native_device_orientation: ">=2.0.4 <4.0.0"`
+
 ## 2.5.1 - 2026-05-18
 
 - **Dependencies**
