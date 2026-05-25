@@ -12,8 +12,10 @@
     `MediaStore.setRequireOriginal()` → copy of the **un-redacted** bytes read
     immediately after the pick. A single picker is shown; the `ImagePicker`
     fallback only runs if the native picker cannot launch at all (no double-pick).
-  - Removed the destructive auto-scrub on picked images: a valid photo is now
-    returned untouched. Use `removeGps` explicitly if you need to strip GPS.
+  - Picked images are no longer aggressively scrubbed: valid coordinates are
+    returned untouched. The only scrub left strips coordinates that are exactly
+    `0,0` (placeholder), so a picked photo never carries fake zeros — it has
+    either real coordinates or no GPS at all.
   - `containsFakeSamsungGps` no longer flags a photo as fake on a `1970-01-01`
     GPS *datestamp* alone — that wiped valid coordinates from cameras that
     record location without a GPS time fix. Only missing / `0,0` coordinates
