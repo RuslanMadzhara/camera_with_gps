@@ -21,12 +21,13 @@ pinch-to-zoom, flash, aspect-ratio toggle, and a smart gallery picker.
 - 🔦 **Flash / torch** control.
 - 🔁 **Front / back** camera switching.
 - 📐 **16:9 ↔ 4:3** aspect-ratio toggle.
-- 🖼️ **Gallery picker** (optional toggle) — uses Android SAF on Samsung devices
-  and the standard image picker elsewhere.
+- 🖼️ **Gallery picker** (optional toggle) — on Android reads the **original**
+  image via `MediaStore.setRequireOriginal()` so EXIF GPS survives the
+  Android 10+ media redaction; standard image picker elsewhere.
 - ⚠️ **GPS status banner** when location services are disabled or permission is
   denied — the camera keeps working, GPS is just skipped.
-- 🧹 **Fake-GPS scrubbing** — `0,0` coordinates and Samsung's `1970-01-01`
-  placeholder are detected and removed.
+- 🧹 **Fake-GPS scrubbing** — on capture, `0,0` / missing coordinates are
+  treated as no-fix and stripped so photos never ship with placeholder GPS.
 - 📱 **Orientation-aware photo rotation** via on-device sensors, with platform-
   specific cropping logic.
 - ⚡ **Low shutter latency** — location is pre-warmed in the background and
@@ -39,7 +40,7 @@ Add the dependency:
 
 ```yaml
 dependencies:
-  camera_with_gps: ^2.5.0
+  camera_with_gps: ^2.5.3
 ```
 
 Then:
@@ -57,6 +58,10 @@ Minimum SDK: **21**. Add to `android/app/src/main/AndroidManifest.xml`:
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 ```
+
+The plugin also declares `ACCESS_MEDIA_LOCATION` (merged into your app
+automatically). It is **required** to read GPS EXIF from gallery images on
+Android 10+; the plugin requests it at runtime the first time you pick an image.
 
 ### iOS
 
@@ -142,13 +147,15 @@ ultra-wide camera.
 sensor orientation (`OrientationService`) and applied per-platform
 (`PhotoProcessorAndroid` / `PhotoProcessorIOS`).
 
-**Samsung handling.** Galleries on Samsung devices sometimes drop EXIF GPS or
-inject placeholder values. The plugin:
-
-- routes the gallery picker through `ACTION_OPEN_DOCUMENT` (SAF) on Samsung,
-  which preserves metadata that the standard `ImagePicker` strips;
-- detects `0, 0` coordinates and the `1970-01-01` date stamp as fake-GPS markers
-  and removes them before returning the path.
+**Gallery GPS preservation (Android).** On Android 10+ the OS *redacts* location
+EXIF from any image read through a content URI unless the app holds
+`ACCESS_MEDIA_LOCATION` and reads the original. The plugin therefore picks via
+`ACTION_PICK` on the MediaStore images collection, requests
+`ACCESS_MEDIA_LOCATION` at runtime, and reads the un-redacted bytes through
+`MediaStore.setRequireOriginal()`. This keeps GPS intact on Samsung and other
+devices where `ImagePicker` would otherwise return a stripped copy. Picked
+images are returned **as-is** — valid GPS is never auto-scrubbed; call
+`removeGps` yourself if you want to strip it.
 
 ## Reading the embedded EXIF
 
@@ -202,9 +209,9 @@ lib/
   returned by `availableCameras()` — not implemented out of the box.
 - Pure digital zoom only — no built-in support for AVFoundation's
   `builtInTripleCamera` smooth lens transitions.
-- Gallery-picked images are returned as-is; the plugin does not try to add GPS
-  data to them. It will only strip fake/placeholder GPS detected via
-  `checkGps`.
+- Gallery-picked images are returned as-is; the plugin does not add or strip GPS
+  on them (it only preserves what is already there). Use `addGps` / `removeGps`
+  explicitly if you need to modify a picked image.
 
 ## Contributing
 

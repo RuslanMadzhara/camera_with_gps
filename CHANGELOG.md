@@ -1,3 +1,28 @@
+## 2.5.3 - 2026-05-25
+
+- **Fix — GPS no longer stripped / zeroed when picking from the gallery (Android)**
+  - Root cause: Android 10+ *redacts* location EXIF from any image read through a
+    content URI unless the app holds `ACCESS_MEDIA_LOCATION` at runtime **and**
+    reads the original via `MediaStore.setRequireOriginal()`. The old SAF
+    (`ACTION_OPEN_DOCUMENT`) copy did neither, so the picked file arrived without
+    GPS (or with `0,0`), and the fake-GPS scrubber then "confirmed" the wipe.
+  - Android picking now goes through a native `pickImageWithGps`: it requests
+    `ACCESS_MEDIA_LOCATION` **before** opening the picker, then `ACTION_PICK` on
+    the MediaStore images collection (yields a real MediaStore URI) →
+    `MediaStore.setRequireOriginal()` → copy of the **un-redacted** bytes read
+    immediately after the pick. A single picker is shown; the `ImagePicker`
+    fallback only runs if the native picker cannot launch at all (no double-pick).
+  - Removed the destructive auto-scrub on picked images: a valid photo is now
+    returned untouched. Use `removeGps` explicitly if you need to strip GPS.
+  - `containsFakeSamsungGps` no longer flags a photo as fake on a `1970-01-01`
+    GPS *datestamp* alone — that wiped valid coordinates from cameras that
+    record location without a GPS time fix. Only missing / `0,0` coordinates
+    count as fake now.
+- **Dependencies**: dropped `device_info_plus` (was only used for Samsung
+  detection, which the new MediaStore path makes unnecessary).
+- **iOS**: `camera_with_gps.podspec` version bumped to match `pubspec.yaml`
+  (was stuck at `2.5.0`).
+
 ## 2.5.2 - 2026-05-18
 
 - **Dependencies — widened version constraints**

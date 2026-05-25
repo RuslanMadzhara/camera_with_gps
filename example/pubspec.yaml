@@ -14,5 +14,8 @@ dependencies:
   camera_with_gps:
     path: ../
   permission_handler: ^11.0.0
+  # Example-only: used by main.dart to read back the embedded GPS EXIF.
+  # Not a dependency of the plugin itself.
+  exif: ^3.3.0
 flutter:
   uses-material-design: true

@@ -3,7 +3,10 @@ package camera_gps_plugin
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -21,6 +24,11 @@ class CameraWithGpsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
     private var activity: Activity? = null
     private var pendingResult: MethodChannel.Result? = null
 
+    companion object {
+        private const val PICK_IMAGE_REQ = 998
+        private const val MEDIA_LOCATION_REQ = 997
+    }
+
     // ─────────────────────────────────────────────────────────────
     //  Flutter lifecycle
     // ─────────────────────────────────────────────────────────────
@@ -37,32 +45,31 @@ class CameraWithGpsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
-        binding.addActivityResultListener { requestCode, resultCode, data ->
-            if (requestCode != 999) return@addActivityResultListener false
 
-            if (resultCode == Activity.RESULT_OK && data != null) {
-                val uri: Uri? = data.data
-                if (uri != null) {
-                    try {
-                        val input = context.contentResolver.openInputStream(uri)
-                        val outFile = File(context.cacheDir, "saf_${System.currentTimeMillis()}.jpg")
-                        val output = FileOutputStream(outFile)
-                        input?.copyTo(output)
-                        input?.close()
-                        output.close()
-                        pendingResult?.success(outFile.absolutePath)
-                    } catch (e: Exception) {
-                        pendingResult?.error("COPY_ERROR", "Failed to copy file: ${e.message}", null)
-                    }
-                } else {
-                    pendingResult?.success(null)
-                }
+        binding.addActivityResultListener { requestCode, resultCode, data ->
+            if (requestCode != PICK_IMAGE_REQ) return@addActivityResultListener false
+
+            val uri = data?.data
+            if (resultCode == Activity.RESULT_OK && uri != null) {
+                // Read immediately — the temporary URI grant is still valid and
+                // ACCESS_MEDIA_LOCATION was already decided before the pick.
+                copyToCache(uri)
             } else {
-                // RESULT_CANCELED or any other outcome — resolve with null so the Dart
+                // RESULT_CANCELED / no selection — resolve with null so the Dart
                 // side does not hang awaiting invokeMethod.
                 pendingResult?.success(null)
+                pendingResult = null
             }
-            pendingResult = null
+            true
+        }
+
+        binding.addRequestPermissionsResultListener { requestCode, _, _ ->
+            if (requestCode != MEDIA_LOCATION_REQ) return@addRequestPermissionsResultListener false
+
+            // Launch the picker regardless of the grant outcome: if granted we
+            // later read the original (with GPS), if denied the copy is returned
+            // without GPS. Asking up front keeps it to a single picker.
+            launchPicker()
             true
         }
     }
@@ -111,7 +118,7 @@ class CameraWithGpsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 }
             }
 
-            "openDocumentImage" -> openDocumentImage(result)
+            "pickImageWithGps" -> pickImageWithGps(result)
 
             "checkGps" -> {
                 val path = call.argument<String>("path")
@@ -245,26 +252,51 @@ class CameraWithGpsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
 
             val latStr = exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE)
             val lonStr = exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE)
-            val date   = exif.getAttribute(ExifInterface.TAG_GPS_DATESTAMP)
 
             val latDec = dmsToDecimal(latStr)
             val lonDec = dmsToDecimal(lonStr)
 
             val coordsMissing = latDec == null || lonDec == null
             val coordsZero    = isApproximatelyZero(latDec) && isApproximatelyZero(lonDec)
-            val oldDate       = date == "1970:01:01"
 
-            coordsMissing || coordsZero || oldDate
+            // NOTE: a GPS datestamp of 1970-01-01 alone does NOT indicate fake
+            // data — plenty of cameras write valid coordinates without ever
+            // getting a GPS *time* fix. Treating it as fake used to wipe real
+            // coordinates. Samsung's placeholder is already caught by coordsZero.
+            coordsMissing || coordsZero
+        } catch (e: IOException) {
+            false
+        }
+    }
+
+    /**
+     * True only when GPS coordinates are present AND both are ~0,0 — i.e. a fake
+     * placeholder. Missing GPS and valid (non-zero) coordinates both return false,
+     * so stripping based on this never destroys real location data.
+     */
+    private fun hasZeroGps(filePath: String): Boolean {
+        return try {
+            val exif = ExifInterface(filePath)
+            val lat = dmsToDecimal(exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+            val lon = dmsToDecimal(exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE))
+            lat != null && lon != null && isApproximatelyZero(lat) && isApproximatelyZero(lon)
         } catch (e: IOException) {
             false
         }
     }
 
     // ─────────────────────────────────────────────────────────────
-    //  Android SAF helper
+    //  Gallery picker that preserves EXIF GPS (Android 10+ redaction)
     // ─────────────────────────────────────────────────────────────
 
-    private fun openDocumentImage(result: MethodChannel.Result) {
+    /**
+     * Launches the system image picker via ACTION_PICK on the MediaStore images
+     * collection, so the result is a real MediaStore content URI. Reading such a
+     * URI with ACCESS_MEDIA_LOCATION granted + [MediaStore.setRequireOriginal]
+     * returns the *un-redacted* file, preserving the GPS EXIF that a plain copy
+     * or ImagePicker silently strips on Android 10+ (scoped-storage redaction).
+     */
+    private fun pickImageWithGps(result: MethodChannel.Result) {
         val act = activity ?: run {
             result.error("NO_ACTIVITY", "Activity not available", null)
             return
@@ -272,14 +304,99 @@ class CameraWithGpsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
 
         pendingResult = result
 
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-            addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+        // Request ACCESS_MEDIA_LOCATION *before* opening the picker. Requesting
+        // it after the pick invalidates the temporary URI grant and forced a
+        // fragile fallback that opened a second picker. Asking up front keeps
+        // the flow to a single picker. The permission listener then launches it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            context.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            act.requestPermissions(
+                arrayOf(android.Manifest.permission.ACCESS_MEDIA_LOCATION),
+                MEDIA_LOCATION_REQ
+            )
+            return
         }
 
-        act.startActivityForResult(intent, 999)
+        launchPicker()
+    }
+
+    private fun launchPicker() {
+        val act = activity ?: run {
+            pendingResult?.error("NO_ACTIVITY", "Activity not available", null)
+            pendingResult = null
+            return
+        }
+
+        val intent = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+            type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        try {
+            act.startActivityForResult(intent, PICK_IMAGE_REQ)
+        } catch (e: Exception) {
+            pendingResult?.error("NO_PICKER", "No gallery app available: ${e.message}", null)
+            pendingResult = null
+        }
+    }
+
+    /**
+     * Copies the picked image into the cache dir. On Android 10+ with
+     * ACCESS_MEDIA_LOCATION granted it reads the original (un-redacted) bytes so
+     * GPS survives; otherwise it copies whatever the stream yields.
+     */
+    private fun copyToCache(uri: Uri) {
+        try {
+            val outFile = File(context.cacheDir, "pick_${System.currentTimeMillis()}.jpg")
+
+            // First try to read the *original* (un-redacted, GPS-preserving)
+            // bytes. On Android 14 reading a setRequireOriginal() URI can throw
+            // SecurityException unless the app holds broad media access — in that
+            // case we must NOT fail the whole pick, but fall back to the plain
+            // (possibly redacted) URI so an image is always returned.
+            val tryOriginal = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                context.checkSelfPermission(
+                    android.Manifest.permission.ACCESS_MEDIA_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+
+            var copied = false
+            if (tryOriginal) {
+                copied = try {
+                    val originalUri = MediaStore.setRequireOriginal(uri)
+                    context.contentResolver.openInputStream(originalUri)?.use { inp ->
+                        FileOutputStream(outFile).use { output -> inp.copyTo(output) }
+                    } != null
+                } catch (e: Exception) {
+                    false // fall through to the plain read
+                }
+            }
+
+            if (!copied) {
+                val input = context.contentResolver.openInputStream(uri)
+                if (input == null) {
+                    pendingResult?.error("COPY_ERROR", "Could not open input stream", null)
+                    pendingResult = null
+                    return
+                }
+                input.use { inp ->
+                    FileOutputStream(outFile).use { output -> inp.copyTo(output) }
+                }
+            }
+
+            // Never hand back placeholder 0,0 coordinates: strip them so the photo
+            // has *no* GPS rather than fake zeros. Valid (non-zero) coordinates
+            // and already-absent GPS are left untouched.
+            if (hasZeroGps(outFile.absolutePath)) {
+                removeGps(outFile.absolutePath)
+            }
+
+            pendingResult?.success(outFile.absolutePath)
+        } catch (e: Exception) {
+            pendingResult?.error("COPY_ERROR", "Failed to copy file: ${e.message}", null)
+        } finally {
+            pendingResult = null
+        }
     }
 }

@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -57,57 +56,49 @@ class CameraWithGps {
     return openCamera(context, allowGallery: false);
   }
 
-  /// Pick an image from the gallery. Samsung devices route through SAF /
-  /// ACTION_OPEN_DOCUMENT because their stock gallery strips EXIF; other
-  /// platforms use ImagePicker directly.
+  /// Pick an image from the gallery, preserving its EXIF GPS metadata.
+  ///
+  /// On Android the pick is handled natively (ACTION_PICK on the MediaStore
+  /// images collection + `MediaStore.setRequireOriginal()` behind a runtime
+  /// `ACCESS_MEDIA_LOCATION` request) so the location tags survive the
+  /// Android 10+ media redaction that silently strips GPS from `ImagePicker`
+  /// results. If the native pick fails it falls back to [ImagePicker]. iOS and
+  /// other platforms use [ImagePicker] directly.
+  ///
+  /// Note: the returned image is no longer auto-scrubbed — valid GPS is left
+  /// intact. Use [removeGps] explicitly if you need to strip it.
   static Future<String?> pickFromGallery() async {
-    try {
-      if (Platform.isAndroid) {
-        final info = await DeviceInfoPlugin().androidInfo;
-
-        final brand = info.brand.toLowerCase();
-        final manufacturer = info.manufacturer.toLowerCase();
-        final model = info.model.toLowerCase();
-
-        final isSamsung = brand.contains('samsung') ||
-            manufacturer.contains('samsung') ||
-            model.startsWith('sm-');
-
-        String? path;
-
-        if (isSamsung) {
+    if (Platform.isAndroid) {
+      try {
+        // null == user cancelled.
+        return await _channel.invokeMethod<String>('pickImageWithGps');
+      } on PlatformException catch (e) {
+        // Only fall back to ImagePicker when the native picker could not launch
+        // at all. Never re-open a second picker after the user already chose an
+        // image (e.g. on a copy error) — that caused a double-pick.
+        if (e.code == 'NO_PICKER' || e.code == 'NO_ACTIVITY') {
+          debugPrint('Native picker unavailable, using ImagePicker: $e');
           try {
-            path = await _channel.invokeMethod<String>('openDocumentImage');
-          } on PlatformException catch (e) {
-            debugPrint(
-                'openDocumentImage failed on Samsung, fallback to gallery: $e');
+            final picker = ImagePicker();
+            final picked = await picker.pickImage(source: ImageSource.gallery);
+            return picked?.path;
+          } catch (e) {
+            debugPrint('ImagePicker fallback error: $e');
+            return null;
           }
         }
-
-        if (path == null || path.isEmpty) {
-          final picker = ImagePicker();
-          final picked = await picker.pickImage(source: ImageSource.gallery);
-          path = picked?.path;
-        }
-
-        if (path == null) return null;
-
-        try {
-          final status =
-              await _channel.invokeMethod<String>('checkGps', {'path': path});
-          if (status == 'FAKE') {
-            await removeGps(path: path);
-          }
-        } catch (e) {
-          debugPrint('checkGps/removeGps error: $e');
-        }
-
-        return path;
-      } else {
-        final picker = ImagePicker();
-        final picked = await picker.pickImage(source: ImageSource.gallery);
-        return picked?.path;
+        debugPrint('pickImageWithGps error: $e');
+        return null;
+      } catch (e) {
+        debugPrint('pickFromGallery error: $e');
+        return null;
       }
+    }
+
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: ImageSource.gallery);
+      return picked?.path;
     } catch (e) {
       debugPrint('pickFromGallery error: $e');
       return null;
